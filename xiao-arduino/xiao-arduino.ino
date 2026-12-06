@@ -248,8 +248,15 @@ bool getFrame(String oldEtag, float battery, uint8_t &poll) {
   Header header = {};
   char magic[] = {'E','6','F','1'};
 
+  // The page arrives in the glass's own orientation whatever the frame's
+  // rotation, so measure at the rotation the check below was written for
+  // (EE02: 1, EE04: 0). Measuring at the current rotation broke every fetch
+  // after the first one in portrait (90/270), with "wrong size".
+  uint8_t currentRotation = epaper.getRotation();
+  epaper.setRotation(board == EE02 ? 1 : 0);
   int width = epaper.width();
   int height = epaper.height();
+  epaper.setRotation(currentRotation);
 
   // 13.3 header swaps its width/height
   if(board == EE02) {
