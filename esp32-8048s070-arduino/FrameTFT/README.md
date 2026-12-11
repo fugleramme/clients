@@ -1,7 +1,7 @@
 # FrameTFT
 
-The ESP32 side of the bird watcher: the sketch on the Waveshare
-ESP32-S3 8048S070 (800x480 colour LCD, touch, SD, PSRAM) that shows
+The ESP32 side of the bird watcher: the sketch on the ESP32-8048S070
+(Sunton; 800x480 colour LCD, touch, SD, PSRAM) that shows
 the fugleramme page from the Pi next to the window.
 
 Every 30 s it fetches `http://FRAME_HOST:FRAME_PORT/collage.png`
@@ -23,8 +23,8 @@ The board shows up as `/dev/ttyUSB0` (the account needs to be in
 `dialout`):
 
 ```bash
-arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=default" waveshare-8048s070-arduino/FrameTFT
-arduino-cli upload  -p /dev/ttyUSB0 --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=default" waveshare-8048s070-arduino/FrameTFT
+arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=default" esp32-8048s070-arduino/FrameTFT
+arduino-cli upload  -p /dev/ttyUSB0 --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=default" esp32-8048s070-arduino/FrameTFT
 arduino-cli monitor -p /dev/ttyUSB0 -c 115200
 ```
 

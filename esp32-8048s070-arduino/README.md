@@ -102,8 +102,8 @@ The sketch lives in `FrameTFT/` here.
 3. Build and flash (the board shows up as `/dev/ttyUSB0`):
 
    ```bash
-   arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=default" waveshare-8048s070-arduino/FrameTFT
-   arduino-cli upload  -p /dev/ttyUSB0 --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=default" waveshare-8048s070-arduino/FrameTFT
+   arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=default" esp32-8048s070-arduino/FrameTFT
+   arduino-cli upload  -p /dev/ttyUSB0 --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=default" esp32-8048s070-arduino/FrameTFT
    arduino-cli monitor -p /dev/ttyUSB0 -c 115200
    ```
 
