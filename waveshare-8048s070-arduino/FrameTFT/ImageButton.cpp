@@ -5,12 +5,14 @@ ImageButton::ImageButton(
   int y,
   int width,
   int height,
-  const char *imageOn
+  const char *imageOn,
+  int touchMargin
 )
   : _x(x),
     _y(y),
     _width(width),
     _height(height),
+    _touchMargin(touchMargin),
     _imageOn(imageOn)
 {
 }
@@ -28,9 +30,11 @@ bool ImageButton::draw()
 
 bool ImageButton::contains(uint16_t touchX, uint16_t touchY) const
 {
+  // Hit rect = button rect grown by the touch margin on every side, so
+  // the button is easy to tap without the icon moving.
   return
-    touchX >= _x &&
-    touchX < (_x + _width) &&
-    touchY >= _y &&
-    touchY < (_y + _height);
+    touchX >= (_x - _touchMargin) &&
+    touchX < (_x + _width + _touchMargin) &&
+    touchY >= (_y - _touchMargin) &&
+    touchY < (_y + _height + _touchMargin);
 }

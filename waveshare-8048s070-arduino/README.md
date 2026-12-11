@@ -18,9 +18,12 @@ for whoever changes it.
   at 720p - with ETag and 304 support.
 - The ESP32 fetches that URL every 30 s, sending the stored ETag.
   A 304 means nothing changed and the glass keeps its picture. A 200
-  is written to the SD card as `/collage.png`, decoded, rescaled
-  1152 -> 800 and drawn at y = -10, which crops the page's 10 px
-  paper margin top and bottom.
+  is written to the SD card as `/collage.png` and decoded. The
+  landscape page (1152x720) is rescaled 1152 -> 800 and drawn at
+  y = -10, which crops the page's 10 px paper margin top and bottom;
+  a portrait page (720x1152) is detected from the PNG itself and
+  shown rotated, so it reads upright on the turned board (see
+  "Running it").
 - During an outage the display simply keeps the last picture and
   retries forever. Nothing needs restarting after the Pi comes back.
 - BirdNET-Go's own UI is on the Pi at `:8090`. Detections, history
@@ -124,3 +127,14 @@ The sketch lives in `FrameTFT/` here.
 - **The display needs nothing.** It retries forever, and after a
   power cut its first fetch is always a fresh page (the ETag lives
   only in its RAM).
+- **Switch between widescreen and portrait:** open
+  `http://bird-watcher:8080/admin` and under "Web view" tick the
+  "Portrait" checkbox (untick it for widescreen). The display
+  handles it automatically on its next fetch (within 30 s): the
+  720x1152 page is shown rotated, upright when the board is turned
+  so the USB-C edge is at the bottom.
+- **Take a screenshot:** tap the touch button on the display -
+  top-right in widescreen, the same physical spot on the board in
+  portrait (visually top-left of the turned page). The icon flashes
+  and the current collage is copied to the SD card as
+  `/collage_NNNN.png`; the latest 50 are kept.

@@ -46,6 +46,48 @@ Pi setup. The user-facing picture is in `README.md` next to this.
   runs the bottom ~30 % off the screen - that bug shipped once, so
   never touch one axis without the other.
 
+## Rotation: portrait collages
+
+- The panel is a parallel RGB (DPI) display: no SPI/command interface,
+  no MADCTL, therefore **no hardware rotation**. `setRotation()` only
+  works because GFX Library for Arduino 1.7.0 rotates in the PSRAM
+  framebuffer (`Arduino_RGB_Display` has dedicated
+  `gfx_draw_bitmap_to_framebuffer_rotate_1/2/3` fast paths for
+  `draw16bitRGBBitmap`, and the line/text/fill primitives are
+  rotation-aware).
+- `openAndDecodePNG` picks the orientation **from the PNG itself**:
+  `height > width` -> `setRotation(PORTRAIT_ROTATION)` plus the portrait
+  line mapping in `drawPngLine`; landscape resets to rotation 0. Square
+  images (the 64x64 button icon) leave the rotation untouched - do not
+  "simplify" that away, or a button press in portrait mode would reset
+  the rotation under the running collage. A fugleramme mode switch is
+  picked up on the next 200 fetch; a 304 cannot change the orientation.
+- `PORTRAIT_ROTATION` lives at the top of `DisplayManager.h`. Rotation 1
+  puts the image top edge on the board's **physical right** edge: the
+  page reads upright with the **physical left edge at the bottom**, so
+  use 1 when the USB-C connector is on the left edge (with the landscape
+  image upright), 3 when it is on the right. Upside-down picture? Flip
+  1 <-> 3. Owner picked 1 on 2026-12-12, pending board check.
+- Portrait mapping mirrors the landscape rule: long side (1152) -> panel
+  long side (800) on both axes, each 720 px line scales to 500 logical
+  px, centred on the 480 px wide logical display (the -10 offset crops
+  the page's 10 px paper margins, analogous to the landscape `y = -10`).
+  `scaleLine` takes the target width as a parameter - landscape passes
+  800, portrait 500.
+- **readPixels stride pitfall:** the framebuffer layout is physical
+  (stride 800) no matter the rotation, while callers pass logical rects.
+  `readPixels` maps every pixel through the rotation transform; a naive
+  `fb + y*width() + x` stride is wrong under rotation.
+- The GT911 reports **physical** touch coordinates; `getTouch`
+  converts them to logical (rotation 1: `x = py`, `y = 799 - px`; rotation
+  3: `x = 479 - py`, `y = px`). The screenshot button occupies the **same
+  physical panel pixels** in both orientations (owner's choice, FW 1.4.2):
+  (700, 50) landscape logical = (50, 29) portrait logical, because
+  rotation 1 maps logical (x,y) -> physical (799-y, x); visually that is
+  top-left of the turned portrait page. `ImageButton`'s touch margin
+  (7 px per side) grows the hit rect ~20% beyond the 70x70 button rect
+  without moving the icon.
+
 ## The fetch loop
 
 - `HTTPClient` reports a 304 as `GET()` returning 304 with
@@ -63,7 +105,7 @@ Pi setup. The user-facing picture is in `README.md` next to this.
   response headers; a hiccup mid-transfer then left the new ETag in RAM
   while the screen kept the old picture, every later fetch answered 304,
   and the display stayed stale until restart (happened twice, 2026-12-11).
-  The body loop also has a 10 s no-data deadline and the HTTPClient has
+  The body loop also has a 20 s no-data deadline and the HTTPClient has
   connect/read timeouts, so a half-open connection cannot block `loop()`
   forever. Do not reorder: headers → download → verify length → draw →
   commit ETag.

@@ -7,7 +7,7 @@ DisplayManager Display;
 DisplayManager::DisplayManager()
   : _bus(nullptr), _display(nullptr), _sdSPI(FSPI),
     _pngTargetX(0), _pngTargetY(0), _pngAlphaMode(false),
-    _pngAlphaThreshold(128)
+    _pngAlphaThreshold(128), _pngImgW(0), _pngImgH(0), _pngPortrait(false)
 #if DISPLAY_USE_TOUCH
     , _touchInitialized(false), _touchWasDown(false)
 #endif
@@ -79,18 +79,39 @@ void DisplayManager::drawText(int x,int y,const char *t,uint16_t fg,uint16_t bg,
 }
 int DisplayManager::width() const { return _display ? _display->width() : 0; }
 int DisplayManager::height() const { return _display ? _display->height() : 0; }
+int DisplayManager::rotation() const { return _display ? _display->getRotation() : 0; }
 
 // Copy a display region into a buffer and write it back (used to hide
 // the button icon again without re-decoding the whole collage).
+// The framebuffer layout is physical (stride LCD_WIDTH) regardless of
+// rotation, while the rect is logical: map every pixel through the
+// current rotation transform.
 void DisplayManager::readPixels(int x, int y, int w, int h, uint16_t* buffer)
 {
   if (!_display) return;
   uint16_t* fb = _display->getFramebuffer();
   if (!fb) return;
-  for (int row = 0; row < h; ++row)
-    memcpy(buffer + (long)row * w,
-           fb + (long)(y + row) * _display->width() + x,
-           w * sizeof(uint16_t));
+  switch (_display->getRotation())
+  {
+  case 1: // logical (x,y) -> physical (LCD_WIDTH-1-y, x)
+    for (int row = 0; row < h; ++row)
+      for (int col = 0; col < w; ++col)
+        buffer[(long)row * w + col] =
+            fb[(long)(x + col) * LCD_WIDTH + (LCD_WIDTH - 1 - (y + row))];
+    break;
+  case 3: // logical (x,y) -> physical (y, LCD_HEIGHT-1-x)
+    for (int row = 0; row < h; ++row)
+      for (int col = 0; col < w; ++col)
+        buffer[(long)row * w + col] =
+            fb[(long)(y + row) * LCD_WIDTH + (LCD_HEIGHT - 1 - (x + col))];
+    break;
+  default: // case 0
+    for (int row = 0; row < h; ++row)
+      memcpy(buffer + (long)row * w,
+             fb + (long)(y + row) * LCD_WIDTH + x,
+             w * sizeof(uint16_t));
+    break;
+  }
 }
 
 void DisplayManager::drawPixels(int x, int y, int w, int h, const uint16_t* buffer)
@@ -138,6 +159,31 @@ bool DisplayManager::openAndDecodePNG(const char *filename,
   if (rc != PNG_SUCCESS)
   {
     return false;
+  }
+
+  /*
+   * Orientation detection: the PNG itself says which way round it is.
+   * A portrait page (height > width) is drawn rotated so it reads
+   * upright on the turned board; a landscape page resets to rotation 0.
+   * A fugleramme mode switch is therefore picked up automatically on
+   * the next 200 fetch. Square images (the button icon) keep the
+   * current rotation untouched.
+   */
+  _pngImgW = _png.getWidth();
+  _pngImgH = _png.getHeight();
+  if (_pngImgH > _pngImgW)
+  {
+    _display->setRotation(PORTRAIT_ROTATION);
+    _pngPortrait = true;
+  }
+  else if (_pngImgW > _pngImgH)
+  {
+    _display->setRotation(0);
+    _pngPortrait = false;
+  }
+  else
+  {
+    _pngPortrait = false;
   }
 
   /*
@@ -226,15 +272,15 @@ uint8_t DisplayManager::alphaAt(const PNGDRAW *draw,int x) const
   return 255;
 }
 
-// Scale a line of srcW source pixels linearly to the 800 px display width.
-void DisplayManager::scaleLine(uint16_t *dst, const uint16_t *src, int srcW) const
+// Scale a line of srcW source pixels linearly to dstW pixels.
+void DisplayManager::scaleLine(uint16_t *dst, const uint16_t *src, int srcW, int dstW) const
 {
-  for (int dx = 0; dx < LCD_WIDTH; ++dx)
+  for (int dx = 0; dx < dstW; ++dx)
   {
     uint32_t num = (uint32_t)dx * srcW;
-    int x0 = num / LCD_WIDTH;
+    int x0 = num / dstW;
     int x1 = (x0 + 1 < srcW) ? x0 + 1 : x0;
-    int f = (int)(((num % LCD_WIDTH) << 8) / LCD_WIDTH);
+    int f = (int)(((num % dstW) << 8) / dstW);
 
     uint16_t c0 = src[x0];
     uint16_t c1 = src[x1];
@@ -262,10 +308,30 @@ int DisplayManager::drawPngLine(PNGDRAW *draw)
   int count=draw->iWidth;
   uint16_t* line=_pngLineBuffer;
 
-  // The frame page is 1152 px wide: scale the line instead of cropping it.
-  if(!_pngAlphaMode && dstStart==0 && count>LCD_WIDTH)
+  if(_pngPortrait && !_pngAlphaMode)
   {
-    scaleLine(_pngScaledBuffer,&_pngLineBuffer[0],count);
+    // Rotated portrait page: the long side (1152) maps to the panel's
+    // long side (800) with the same factor on both axes; each source
+    // line (720 px) scales to 720*800/1152 = 500 logical px. The line is
+    // centred on the 480 px wide logical display, cropping 20 px
+    // (offset -10) - exactly analogous to the landscape y = -10 crop
+    // that removes the page's 10 px paper margins. Rows map with the
+    // same 800/1152 factor: dstY 0..799, exact fit, no vertical crop.
+    int dstW=(count*LCD_WIDTH)/_pngImgH;
+    scaleLine(_pngScaledBuffer,&_pngLineBuffer[0],count,dstW);
+    line=_pngScaledBuffer;
+    count=dstW;
+    dstY=(draw->y*LCD_WIDTH)/_pngImgH;
+    dstStart=(LCD_HEIGHT-dstW)/2;   // centred; negative => crop overflow
+    // Letterbox: only for pages taller than 16:10, which fugleramme
+    // does not produce - centre and fill the remainder black.
+    if(dstStart>0) fillRect(0,dstY,dstStart,1,TFT_BLACK);
+    if(dstStart+count<LCD_HEIGHT) fillRect(dstStart+count,dstY,LCD_HEIGHT-dstStart-count,1,TFT_BLACK);
+  }
+  // The frame page is 1152 px wide: scale the line instead of cropping it.
+  else if(!_pngAlphaMode && dstStart==0 && count>LCD_WIDTH)
+  {
+    scaleLine(_pngScaledBuffer,&_pngLineBuffer[0],count,LCD_WIDTH);
     line=_pngScaledBuffer;
     // Use the same factor vertically, otherwise the 1152x720 page
     // gets distorted on 800x500 and the bottom part runs off the screen.
@@ -337,8 +403,16 @@ bool DisplayManager::getTouch(uint16_t &x,uint16_t &y)
   if(!(status&0x80)) return false;
   uint8_t n=status&0x0F; bool touched=false;
   if(n>0&&n<=5){ uint8_t p[8]; if(gt911Read(GT911_REG_POINTS,p,8)){
-    x=(uint16_t)p[1]|((uint16_t)p[2]<<8); y=(uint16_t)p[3]|((uint16_t)p[4]<<8);
-    touched=x<LCD_WIDTH&&y<LCD_HEIGHT; }}
+    uint16_t px=(uint16_t)p[1]|((uint16_t)p[2]<<8);
+    uint16_t py=(uint16_t)p[3]|((uint16_t)p[4]<<8);
+    // GT911 reports physical panel coordinates; convert to logical.
+    switch(_display->getRotation())
+    {
+      case 1: x=py;              y=LCD_WIDTH-1-px;  break;
+      case 3: x=LCD_HEIGHT-1-py; y=px;              break;
+      default: x=px; y=py;       break;
+    }
+    touched=x<_display->width()&&y<_display->height(); }}
   gt911WriteByte(GT911_REG_STATUS,0); return touched;
 }
 bool DisplayManager::wasPressed(uint16_t &x,uint16_t &y)

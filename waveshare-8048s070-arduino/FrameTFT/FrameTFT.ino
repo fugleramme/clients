@@ -13,7 +13,7 @@ char szTemp[300];
 
 const unsigned long FETCH_INTERVAL_MS = 30000;
 const int MAX_SAVED_COLLAGES = 50;
-const char FW_VERSION[] = "1.3.0";
+const char FW_VERSION[] = "1.4.2";
 
 // Abort the collage body download when no bytes arrive for this long: a
 // half-open connection (no FIN, no RST) would otherwise block loop() forever.
@@ -33,7 +33,9 @@ ImageButton SreenshotButton(
   50,                          // Y
   70,                          // touch width
   70,                          // touch height
-  "/icons/screenshot2.png"     // shown while saving
+  "/icons/screenshot2.png",    // shown while saving
+  7                            // touch margin: hit rect ~20% bigger than
+                               // the 70x70 button, 7 px per side
 );
 
 // pixels underneath the button icon, captured while saving
@@ -381,13 +383,22 @@ void loop()
 
   if (Display.wasPressed(x, y))
   {
+    // The button occupies the SAME physical pixels on the panel in both
+    // orientations (owner's choice): rotation 1 maps logical (x,y) ->
+    // physical (799-y, x), so the widescreen rect (700, 50) 70x70 lands
+    // on logical (50, 29) in portrait - visually top-left of the turned
+    // page. The hit rect is larger than this (touch margin, see ctor).
+    int bx = (Display.rotation() == 0) ? 700 : 50;
+    int by = (Display.rotation() == 0) ? 50  : 29;
+    SreenshotButton.setPos(bx, by);
+
     if (SreenshotButton.contains(x, y))
     {
       // show the pressed icon, save, then put the picture back
-      Display.readPixels(700, 50, 70, 70, buttonBg);
+      Display.readPixels(bx, by, 70, 70, buttonBg);
       SreenshotButton.draw();
       saveNumberedCollage();
-      Display.drawPixels(700, 50, 70, 70, buttonBg);
+      Display.drawPixels(bx, by, 70, 70, buttonBg);
     }
   }
 #endif

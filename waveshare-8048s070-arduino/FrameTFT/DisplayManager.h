@@ -34,6 +34,19 @@
 #define DISPLAY_USE_TOUCH 1
 #endif
 
+// Software rotation applied when fugleramme delivers the collage in
+// portrait (720x1152). The panel is a parallel RGB (DPI) display without
+// a command interface, so there is no MADCTL and no hardware rotation;
+// the GFX Library rotates in the PSRAM framebuffer instead.
+//
+// Rotation 1 puts the image's top edge on the board's physical right
+// edge: the page reads upright when the board is turned so the physical
+// LEFT edge is at the bottom => use 1 if the USB-C connector sits on the
+// left edge (with the landscape image upright). Use 3 if it sits on the
+// right edge. If the portrait picture ever comes out upside down,
+// flip 1 <-> 3.
+#define PORTRAIT_ROTATION 1
+
 #if DISPLAY_USE_TOUCH
 #include <Wire.h>
 #endif
@@ -69,6 +82,7 @@ public:
 
   int width() const;
   int height() const;
+  int rotation() const;
   void readPixels(int x, int y, int w, int h, uint16_t* buffer);
   void drawPixels(int x, int y, int w, int h, const uint16_t* buffer);
  
@@ -93,7 +107,7 @@ private:
   static int32_t pngSeekCallback(PNGFILE *handle, int32_t position);
   static int pngDrawCallback(PNGDRAW *draw);
   int drawPngLine(PNGDRAW *draw);
-  void scaleLine(uint16_t *dst, const uint16_t *src, int srcW) const;
+  void scaleLine(uint16_t *dst, const uint16_t *src, int srcW, int dstW) const;
   uint8_t alphaAt(const PNGDRAW *draw, int x) const;
 
   
@@ -152,6 +166,9 @@ private:
   int _pngTargetY;
   bool _pngAlphaMode;
   uint8_t _pngAlphaThreshold;
+  int _pngImgW;
+  int _pngImgH;
+  bool _pngPortrait;
 
 #if DISPLAY_USE_TOUCH
   bool _touchInitialized;
