@@ -10,6 +10,7 @@ Want an all-in-one build or want no custom hardware? Use a [Pi with an Inky Impr
 | XIAO EE02 | 13.3" e-ink | [`xiao-micropython`](xiao-micropython/) | @lorenzschmid, @kamaradclimber |
 | XIAO EE02 or EE04 | 13.3" or 7.3" e-ink | [`xiao-arduino`](xiao-arduino/) | @brgerig |
 | XIAO EE04 | 7.3" e-ink | [`xiao-micropython`](xiao-micropython/) | @lorenzschmid, @kamaradclimber |
+| ESP32-8048S070 (Sunton) | 7" colour LCD (800x480) | [`esp32-8048s070-arduino`](esp32-8048s070-arduino/) | @maxreb |
 
 Got Fugleramme running on a device that isn't listed? Add your program and share it with the community - see [CONTRIBUTING.md](CONTRIBUTING.md).
 
