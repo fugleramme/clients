@@ -58,6 +58,19 @@ Pi setup. The user-facing picture is in `README.md` next to this.
 - The ETag lives only in RAM, so the first fetch after every boot is
   always a 200. That is deliberate: a `/collage.png` truncated by a
   power cut then heals itself on the next boot.
+- **The ETag is committed only after a complete download and a successful
+  draw** (`fetchCollage`, FW 1.3.0). It used to be committed with the 200
+  response headers; a hiccup mid-transfer then left the new ETag in RAM
+  while the screen kept the old picture, every later fetch answered 304,
+  and the display stayed stale until restart (happened twice, 2026-12-11).
+  The body loop also has a 10 s no-data deadline and the HTTPClient has
+  connect/read timeouts, so a half-open connection cannot block `loop()`
+  forever. Do not reorder: headers → download → verify length → draw →
+  commit ETag.
+- `loop()` logs WiFi status transitions as `[WIFI] old -> new`. The core
+  auto-reconnects by itself (STAClass `_autoReconnect` defaults to true in
+  core 3.3.12), so a router reboot needs no restart of the frame - watch
+  for `[WIFI] connected -> connection lost` and the way back.
 - `fetchCollage()` logs around every GET (`GET <url>`, `code=`,
   `gespeichert:`). A fetch once hung in complete silence and the log
   could not show where; keep those lines when refactoring.

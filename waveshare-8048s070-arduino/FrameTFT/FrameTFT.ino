@@ -13,7 +13,11 @@ char szTemp[300];
 
 const unsigned long FETCH_INTERVAL_MS = 30000;
 const int MAX_SAVED_COLLAGES = 50;
-const char FW_VERSION[] = "1.2.0";
+const char FW_VERSION[] = "1.3.0";
+
+// Abort the collage body download when no bytes arrive for this long: a
+// half-open connection (no FIN, no RST) would otherwise block loop() forever.
+const unsigned long DOWNLOAD_STALL_MS = 10000;
 
 // ETag of the last 200 response; sent back as If-None-Match.
 String etag;
@@ -31,6 +35,24 @@ ImageButton SreenshotButton(
 
 // pixels underneath the button icon, captured while saving
 uint16_t buttonBg[70 * 70];
+
+// last seen WiFi.status(), for the [WIFI] transition log in loop()
+int lastWifiStatus = -1;
+
+const char* wifiStatusName(wl_status_t s)
+{
+  switch (s)
+  {
+    case WL_IDLE_STATUS:     return "idle";
+    case WL_NO_SSID_AVAIL:   return "no ssid available";
+    case WL_SCAN_COMPLETED:  return "scan completed";
+    case WL_CONNECTED:       return "connected";
+    case WL_CONNECT_FAILED:  return "connect failed";
+    case WL_CONNECTION_LOST: return "connection lost";
+    case WL_DISCONNECTED:    return "disconnected";
+  }
+  return "unknown";
+}
 
 
 //----------------------------------------------------
@@ -92,6 +114,8 @@ void setup()
      Display.drawText(0 , dy*5,"wifi connected",TFT_GREEN);
   else
      Display.drawText(0 , dy*5,"no wifi",TFT_RED);
+
+  lastWifiStatus = WiFi.status();
 
   lastFetch = millis();
   fetchCollage();
@@ -157,6 +181,12 @@ bool fetchCollage()
   String url = String("http://") + config.frameHost
              + ":" + config.framePort + "/collage.png";
 
+  // Logged before the request: a hang then shows up as "stuck after GET".
+  Serial.printf("[FRAME] GET %s (have etag '%s')\n", url.c_str(), etag.c_str());
+
+  http.setConnectTimeout(10000);
+  http.setTimeout(10000);   // TCP read timeout: a stalled socket cannot block
+
   if (!http.begin(url))
   {
     Serial.println("[FRAME] begin failed (dns/connect?)");
@@ -168,6 +198,7 @@ bool fetchCollage()
     http.addHeader("If-None-Match", etag);
 
   int code = http.GET();
+  Serial.printf("[FRAME] code=%d\n", code);
 
   if (code == 304)
   {
@@ -178,12 +209,12 @@ bool fetchCollage()
 
   if (code != 200)
   {
-    Serial.printf("[FRAME] GET code=%d\n", code);
     http.end();
     return false;
   }
 
-  etag = http.header("ETag");
+  String newEtag = http.header("ETag");
+  long expected = http.getSize();
 
   File file = SD.open("/collage.png", FILE_WRITE);
   if (!file)
@@ -195,34 +226,64 @@ bool fetchCollage()
 
   NetworkClient* in = http.getStreamPtr();
   uint8_t buf[2048];
-  long remaining = http.getSize();
+  long remaining = expected;
   long total = 0;
+  unsigned long lastByte = millis();
+  bool ok = true;
 
   while (remaining > 0)
   {
     while (!in->available() && remaining > 0)
+    {
+      if (millis() - lastByte > DOWNLOAD_STALL_MS)
+      {
+        Serial.println("[FRAME] download stalled - aborting");
+        ok = false;
+        break;
+      }
       delay(1);
+    }
+    if (!ok)
+      break;
 
     int n = in->read(buf, (remaining < (long)sizeof(buf)) ? remaining : (long)sizeof(buf));
     if (n <= 0)
+    {
+      Serial.println("[FRAME] download interrupted (read <= 0)");
+      ok = false;
       break;
+    }
 
     file.write(buf, n);
     total += n;
     remaining -= n;
+    lastByte = millis();
   }
 
   file.close();
   http.end();
 
-  Serial.printf("[FRAME] saved: %ld bytes, etag '%s'\n", total, etag.c_str());
-
-  if (!Display.showPNG("/collage.png", 0, -10))
+  // The ETag is committed only after a complete download AND a successful
+  // draw. Committing it with the response headers used to leave the new
+  // ETag in RAM while the screen kept the old picture when the transfer or
+  // the draw failed: every later fetch then answered 304 and the display
+  // stayed stale until a restart cleared the RAM-only ETag.
+  if (!ok || (expected > 0 && total != expected))
   {
-    Serial.println("[FRAME] could not display PNG");
+    Serial.printf("[FRAME] download incomplete (%ld of %ld bytes) - keeping etag '%s'\n",
+                  total, expected, etag.c_str());
     return false;
   }
 
+  Serial.printf("[FRAME] saved: %ld bytes, etag '%s'\n", total, newEtag.c_str());
+
+  if (!Display.showPNG("/collage.png", 0, -10))
+  {
+    Serial.println("[FRAME] could not display PNG - keeping old etag");
+    return false;
+  }
+
+  etag = newEtag;
   return true;
 }
 
@@ -302,6 +363,15 @@ void saveNumberedCollage()
 
 void loop()
 {
+  int ws = WiFi.status();
+  if (ws != lastWifiStatus)
+  {
+    Serial.printf("[WIFI] %s -> %s\n",
+                  wifiStatusName((wl_status_t)lastWifiStatus),
+                  wifiStatusName((wl_status_t)ws));
+    lastWifiStatus = ws;
+  }
+
 #if DISPLAY_USE_TOUCH
   uint16_t x = 0;
   uint16_t y = 0;
