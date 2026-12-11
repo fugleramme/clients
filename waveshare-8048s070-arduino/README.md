@@ -1,10 +1,17 @@
-# Bird watcher
+# ESP32-8048S070
 
 The fugleramme bird page on a small colour display, set up for a
 window. A Raspberry Pi 4 (4 GB) runs BirdNET-Go and fugleramme; the
-only screen is a Waveshare ESP32-S3 8048S070 (800x480, touch, SD)
-next to the window. No Inky panel, no MQTT, no middleman: the ESP32
+only screen is an [ESP32-8048S070](https://circuitpython.org/board/sunton_esp32_8048S070/)
+(7", 800x480 colour LCD, touch, SD) next to the window - a Sunton
+board of the "Cheap Yellow Display" family, also sold as
+ESP32-8048S070C. No Inky panel, no MQTT, no middleman: the ESP32
 pulls the page over HTTP.
+
+Tested on an ESP32-8048S070 V1.3 with core `esp32:esp32@3.3.12`,
+`GFX Library for Arduino@1.7.0` and `PNGdec@1.1.6` (the one-line
+buffer patch from `HACKING.md`), against a Raspberry Pi 4 running
+BirdNET-Go and fugleramme.
 
 `HACKING.md` in this folder is the build and maintenance notes
 for whoever changes it.
@@ -104,6 +111,9 @@ The sketch lives in `FrameTFT/` here.
    DTR/RTS (or power-cycle it) or it keeps running the old app.
 5. On the monitor you should see the hardware checks, the WiFi
    join, one `200` fetch and then `304`s every 30 s.
+6. To update the sketch later, re-run the compile and upload
+   commands of step 3 and pulse DTR/RTS (step 4); the SD card
+   contents stay as they are.
 
 ## Running it
 
