@@ -17,7 +17,10 @@ const char FW_VERSION[] = "1.3.0";
 
 // Abort the collage body download when no bytes arrive for this long: a
 // half-open connection (no FIN, no RST) would otherwise block loop() forever.
-const unsigned long DOWNLOAD_STALL_MS = 10000;
+// 20 s: the board->Pi link is slow and bursty (~48 KB/s, gaps of several
+// seconds); 10 s aborted alive transfers. Kept below the 30 s fetch
+// interval so one dying attempt cannot block loop() for a whole cycle.
+const unsigned long DOWNLOAD_STALL_MS = 20000;
 
 // ETag of the last 200 response; sent back as If-None-Match.
 String etag;
