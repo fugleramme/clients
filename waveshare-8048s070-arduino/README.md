@@ -77,13 +77,15 @@ for whoever changes it.
 
 The sketch lives in `FrameTFT/` here.
 
-1. SD card, FAT32:
-   - `config.ini` with `WIFI_SSID`, `WIFI_PASS`, `FRAME_HOST`
-     (`bird-watcher`) and `FRAME_PORT` (8080). The card is
-     the config source; the sketch reads it at every boot.
+1. SD card, FAT32 - copy the files from `sd-card/` here in this repo:
+   - `config.ini`, filled in with your `WIFI_SSID`, `WIFI_PASS`,
+     `FRAME_HOST` (`bird-watcher`) and `FRAME_PORT` (8080). The copy
+     in this repo has placeholders. The card is the config source;
+     the sketch reads it at every boot.
    - `background.png` (optional start image) and
-     `icons/screenshot.png`, `icons/screenshot2.png` for the touch
-     button that saves a `/screenshot.bmp` for debugging.
+     `icons/screenshot2.png` for the touch button. The button copies
+     the current picture to `/collage_NNNN.png` on the card, keeps
+     the latest 50 and warns briefly when one is removed.
 2. Workstation tooling: `arduino-cli`, core `esp32:esp32`, libraries
    `GFX Library for Arduino` and `PNGdec`. The PNGdec buffer needs
    the one-line patch described in `HACKING.md`.

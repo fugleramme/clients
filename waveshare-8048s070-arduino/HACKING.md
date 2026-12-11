@@ -82,5 +82,5 @@ Pi setup. The user-facing picture is in `README.md` next to this.
   from the Aspect/Resolution admin settings. Do not "fix" anything
   that assumes a panel.
 - Credentials never belong in a commit: the real WiFi password lives
-  only on the SD card's `config.ini`; the copy in `FrameTFT/config.ini`
+  only on the SD card's `config.ini`; the copy in `sd-card/config.ini`
   here is a placeholder.

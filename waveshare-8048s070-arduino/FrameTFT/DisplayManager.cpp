@@ -80,6 +80,27 @@ void DisplayManager::drawText(int x,int y,const char *t,uint16_t fg,uint16_t bg,
 int DisplayManager::width() const { return _display ? _display->width() : 0; }
 int DisplayManager::height() const { return _display ? _display->height() : 0; }
 
+// Copy a display region into a buffer and write it back (used to hide
+// the button icon again without re-decoding the whole collage).
+void DisplayManager::readPixels(int x, int y, int w, int h, uint16_t* buffer)
+{
+  if (!_display) return;
+  uint16_t* fb = _display->getFramebuffer();
+  if (!fb) return;
+  for (int row = 0; row < h; ++row)
+    memcpy(buffer + (long)row * w,
+           fb + (long)(y + row) * _display->width() + x,
+           w * sizeof(uint16_t));
+}
+
+void DisplayManager::drawPixels(int x, int y, int w, int h, const uint16_t* buffer)
+{
+  if (!_display) return;
+  for (int row = 0; row < h; ++row)
+    _display->draw16bitRGBBitmap(x, y + row,
+                                 (uint16_t*)(buffer + (long)row * w), w, 1);
+}
+
 bool DisplayManager::showPNG(const char *f,int x,int y)
 {
   return openAndDecodePNG(f,x,y,false,128);
@@ -328,36 +349,6 @@ bool DisplayManager::wasPressed(uint16_t &x,uint16_t &y)
 
 //---------------------------------------------------------------
 
-void DisplayManager:: nativeReadRow(int y, int w, uint16_t* buffer) {
-    if (_display == nullptr) return;
-
-    // Get the direct pointer to the framebuffer from the Arduino_GFX library
-    uint16_t* framebuffer = _display->getFramebuffer();
-    
-    if (framebuffer == nullptr) {
-        Serial.println("Error: framebuffer is NULL!");
-        return;
-    }
-
-    // Compute the start offset for the requested row 'y'
-    // _display->width() returns 800 by default on this board
-    int rowOffset = y * _display->width();
-    
-    // Copy the exact number of pixels (w) of this row into our buffer
-    memcpy(buffer, &framebuffer[rowOffset], w * sizeof(uint16_t));
-}
-
-inline void convertRGB565toBGR888(uint16_t rgb565, uint8_t* bgr888) {
-    uint8_t r = (rgb565 >> 11) & 0x1F;
-    uint8_t g = (rgb565 >> 5) & 0x3F;
-    uint8_t b = rgb565 & 0x1F;
-
-    // Bit shifting/scaling to the real 8-bit color space (0-255)
-    bgr888[0] = (b * 527 + 23) >> 6; // blue (BMP requires BGR order)
-    bgr888[1] = (g * 259 + 33) >> 6; // green
-    bgr888[2] = (r * 527 + 23) >> 6; // red
-}
-
 void DisplayManager::drawCircle(
     int16_t x,
     int16_t y,
@@ -366,99 +357,3 @@ void DisplayManager::drawCircle(
 {
    _display->drawCircle(x, y, radius, color);
 }
-
-
-/**
- * Creates a screenshot of the current display content and saves it as BMP.
- */
-bool DisplayManager::saveScreenshotToSD(const char* filename) {
-    if (_display == nullptr) return false;
-
-    int w = _display->width();   // 800
-    int h = _display->height();  // 480
-
-    File file = SD.open(filename, FILE_WRITE);
-    if (!file) {
-        Serial.println("Error opening file on the SD card.");
-        return false;
-    }
-
-// 1. Define the BMP header (standard 24-bit Windows bitmap)
-    unsigned char bmpHeader[54] = {
-        'B','M',             // signature
-        0,0,0,0,             // total file size (computed below)
-        0,0, 0,0,            // reserved
-        54,0,0,0,            // offset to the pixel data
-        40,0,0,0,            // header size
-        0,0,0,0,             // width
-        0,0,0,0,             // height
-        1,0,                 // color planes (always 1)
-        24,0,                // 24-bit color depth (RGB888)
-        0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0 // metadata set to 0
-    };
-
-    // BMP requires row padding to multiples of 4 bytes
-    int rowSize = (w * 3 + 3) & ~3; 
-    long fileSize = 54 + (long)rowSize * h;
-
-    // Fill the header with the exact values
-    bmpHeader[2] = (unsigned char)(fileSize);
-    bmpHeader[3] = (unsigned char)(fileSize >> 8);
-    bmpHeader[4] = (unsigned char)(fileSize >> 16);
-    bmpHeader[5] = (unsigned char)(fileSize >> 24);
-
-    bmpHeader[18] = (unsigned char)(w);
-    bmpHeader[19] = (unsigned char)(w >> 8);
-    bmpHeader[20] = (unsigned char)(w >> 16);
-    bmpHeader[21] = (unsigned char)(w >> 24);
-
-    bmpHeader[22] = (unsigned char)(h);
-    bmpHeader[23] = (unsigned char)(h >> 8);
-    bmpHeader[24] = (unsigned char)(h >> 16);
-    bmpHeader[25] = (unsigned char)(h >> 24);
-
-    // Write the header to the file
-    file.write(bmpHeader, 54);
-
-    // 2. Allocate temporary row buffers in RAM (highly efficient)
-    uint16_t* lineBuffer565 = (uint16_t*)malloc(w * sizeof(uint16_t));
-    uint8_t* bmpRowBuffer = (uint8_t*)malloc(rowSize);
-
-    if (!lineBuffer565 || !bmpRowBuffer) {
-        Serial.println("Critical error: not enough RAM for the screenshot buffer!");
-        if (lineBuffer565) free(lineBuffer565);
-        if (bmpRowBuffer) free(bmpRowBuffer);
-        file.close();
-        return false;
-    }
-
-    // BMP files must be written from bottom to top (row h-1 down to 0)
-    for (int y = h - 1; y >= 0; y--) {
-        // Step A: get the row natively from the PSRAM graphics memory
-        nativeReadRow(y, w, lineBuffer565);
-
-        // Step B: convert the whole row from RGB565 (16-bit) to BGR888 (24-bit)
-        for (int x = 0; x < w; x++) {
-            convertRGB565toBGR888(lineBuffer565[x], &bmpRowBuffer[x * 3]);
-        }
-
-        // Step C: fill any padding bytes at the row end with 0
-        for (int p = w * 3; p < rowSize; p++) {
-            bmpRowBuffer[p] = 0;
-        }
-
-        // Step D: write the converted row to the SD card in blocks
-        file.write(bmpRowBuffer, rowSize);
-    }
-
-    // Free the buffers and close the file
-    free(lineBuffer565);
-    free(bmpRowBuffer);
-    file.close();
-    
-    Serial.println("Screenshot saved to SD successfully!");
-    return true;
-}
-
-
-

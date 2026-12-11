@@ -12,6 +12,8 @@ int dy;
 char szTemp[300];
 
 const unsigned long FETCH_INTERVAL_MS = 30000;
+const int MAX_SAVED_COLLAGES = 50;
+const char FW_VERSION[] = "1.2.0";
 
 // ETag of the last 200 response; sent back as If-None-Match.
 String etag;
@@ -24,10 +26,11 @@ ImageButton SreenshotButton(
   50,                          // Y
   70,                          // touch width
   70,                          // touch height
-  "/icons/screenshot.png",
-  "/icons/screenshot2.png",
-  false                        // initial state OFF
+  "/icons/screenshot2.png"     // shown while saving
 );
+
+// pixels underneath the button icon, captured while saving
+uint16_t buttonBg[70 * 70];
 
 
 //----------------------------------------------------
@@ -37,6 +40,8 @@ void setup()
   delay(1500);
 
   System.printHeader();
+  Serial.print("FW version: ");
+  Serial.println(FW_VERSION);
 
   if (!System.preCheck())
   {
@@ -223,6 +228,78 @@ bool fetchCollage()
 
 //-------------------------------------------------------------------
 
+// Copy the current /collage.png to /collage_NNNN.png. The number is the
+// highest one already on the SD card + 1, so it survives a restart;
+// after 9999 it wraps to 1 and overwrites. Keeps at most
+// MAX_SAVED_COLLAGES pictures; warns briefly when the oldest one is
+// removed.
+void saveNumberedCollage()
+{
+  int maxNum = 0, minNum = 1000000, count = 0;
+  char oldestName[32] = "";
+
+  File dir = SD.open("/");
+  File entry;
+  while ((entry = dir.openNextFile()))
+  {
+    if (!entry.isDirectory())
+    {
+      // match the base name, with or without a leading path
+      const char *base = strrchr(entry.name(), '/');
+      base = base ? base + 1 : entry.name();
+      int num;
+      if (sscanf(base, "collage_%d.png", &num) == 1)
+      {
+        count++;
+        if (num > maxNum) maxNum = num;
+        if (num < minNum)
+        {
+          minNum = num;
+          snprintf(oldestName, sizeof(oldestName), "/%s", base);
+        }
+      }
+    }
+    entry.close();
+  }
+  dir.close();
+
+  char name[32];
+  int next = (maxNum >= 9999) ? 1 : maxNum + 1;
+  snprintf(name, sizeof(name), "/collage_%04d.png", next);
+
+  File src = SD.open("/collage.png", FILE_READ);
+  File dst = SD.open(name, FILE_WRITE);
+  if (!src || !dst)
+  {
+    if (src) src.close();
+    if (dst) dst.close();
+    return;
+  }
+  uint8_t buf[512];
+  while (src.available())
+  {
+    int n = src.read(buf, (src.available() < (long)sizeof(buf)) ? (int)src.available() : (int)sizeof(buf));
+    if (n <= 0) break;
+    dst.write(buf, n);
+  }
+  src.close();
+  dst.close();
+  Serial.printf("[SAVE] saved %s\n", name);
+
+  if (count >= MAX_SAVED_COLLAGES)
+  {
+    SD.remove(oldestName);
+    char warn[64];
+    snprintf(warn, sizeof(warn), "removed %s (max %d)", oldestName, MAX_SAVED_COLLAGES);
+    Serial.printf("[SAVE] %s\n", warn);
+    Display.drawText(0, dy*7, warn, TFT_RED);
+    delay(2000);
+    Display.showPNG("/collage.png", 0, -10);
+  }
+}
+
+//-------------------------------------------------------------------
+
 void loop()
 {
 #if DISPLAY_USE_TOUCH
@@ -231,11 +308,13 @@ void loop()
 
   if (Display.wasPressed(x, y))
   {
-    if (SreenshotButton.handleTouch(x, y))
+    if (SreenshotButton.contains(x, y))
     {
-      Display.showPNGAlpha("/icons/screenshot2.png", 700, 50);
-      Display.saveScreenshotToSD("/screenshot.bmp");
-      Display.showPNGAlpha("/icons/screenshot.png", 700, 50);
+      // show the pressed icon, save, then put the picture back
+      Display.readPixels(700, 50, 70, 70, buttonBg);
+      SreenshotButton.draw();
+      saveNumberedCollage();
+      Display.drawPixels(700, 50, 70, 70, buttonBg);
     }
   }
 #endif

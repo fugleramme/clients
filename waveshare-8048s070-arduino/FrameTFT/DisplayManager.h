@@ -69,8 +69,8 @@ public:
 
   int width() const;
   int height() const;
-  bool saveScreenshotToSD(const char* filename);
-  void nativeReadRow(int y, int w, uint16_t* buffer);
+  void readPixels(int x, int y, int w, int h, uint16_t* buffer);
+  void drawPixels(int x, int y, int w, int h, const uint16_t* buffer);
  
   void drawCircle(int16_t x, int16_t y, int16_t radius, uint16_t color);
 
