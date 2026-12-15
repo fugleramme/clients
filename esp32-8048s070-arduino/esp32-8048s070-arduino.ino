@@ -72,7 +72,8 @@ void setup()
 
   if (!System.preCheck())
   {
-    //return;
+    Serial.println("[ERROR] pre-check failed - halting");
+    while (1) delay(1000);
   }
 
   if (!Display.begin())
