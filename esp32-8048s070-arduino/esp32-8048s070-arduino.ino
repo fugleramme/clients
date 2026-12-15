@@ -221,10 +221,13 @@ bool fetchCollage()
   String newEtag = http.header("ETag");
   long expected = http.getSize();
 
-  File file = SD.open("/collage.png", FILE_WRITE);
+  // Download into a temp file and rename only after a complete transfer,
+  // so a failed download never truncates the /collage.png the screenshot
+  // button copies.
+  File file = SD.open("/collage.tmp.png", FILE_WRITE);
   if (!file)
   {
-    Serial.println("[FRAME] cannot open /collage.png");
+    Serial.println("[FRAME] cannot open /collage.tmp.png");
     http.end();
     return false;
   }
@@ -277,6 +280,16 @@ bool fetchCollage()
   {
     Serial.printf("[FRAME] download incomplete (%ld of %ld bytes) - keeping etag '%s'\n",
                   total, expected, etag.c_str());
+    SD.remove("/collage.tmp.png");
+    return false;
+  }
+
+  // Atomic swap: the new picture only replaces /collage.png once whole.
+  SD.remove("/collage.png");
+  if (!SD.rename("/collage.tmp.png", "/collage.png"))
+  {
+    Serial.println("[FRAME] rename /collage.tmp.png failed - keeping etag");
+    SD.remove("/collage.tmp.png");
     return false;
   }
 
