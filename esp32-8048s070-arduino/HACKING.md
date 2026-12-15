@@ -1,7 +1,7 @@
 # Hacking on the bird watcher
 
-Notes for the agent or developer who changes the ESP32 sketch or the
-Pi setup. The user-facing picture is in `README.md` next to this.
+Notes for the agent or developer who changes the ESP32 sketch. The
+user-facing picture is in `README.md` next to this.
 
 ## Toolchain
 
@@ -47,14 +47,6 @@ Pi setup. The user-facing picture is in `README.md` next to this.
 
 ## PNGdec, two things that will bite
 
-- **The buffer flag is mandatory.** The stock `PNG_MAX_BUFFERED_PIXELS`
-  ships at 320 and the 1152 px wide page then fails with error 2. Pass
-  `-DPNG_MAX_BUFFERED_PIXELS=9218` (= `((1152*4 + 1)*2)`) as a compiler
-  flag on every build - `--build-property
-  "compiler.cpp.extra_flags=-DPNG_MAX_BUFFERED_PIXELS=9218"` for
-  arduino-cli (the README commands and the CI workflow do this).
-  `SystemTools::preCheck` prints the required value when it is wrong.
-  Never patch the installed library copy instead.
 - **`getLineAsRGB565` must get `0x0FFFFFFF` as the background
   parameter.** `0xFFFFFFFF` makes PNGdec 1.1.6 crash (Guru Meditation)
   on certain RGBA PNGs. The comment in `drawPngLine` records it.
@@ -86,7 +78,7 @@ Pi setup. The user-facing picture is in `README.md` next to this.
   page reads upright with the **physical left edge at the bottom**, so
   use 1 when the USB-C connector is on the left edge (with the landscape
   image upright), 3 when it is on the right. Upside-down picture? Flip
-  1 <-> 3. Owner picked 1 on 2026-12-12, pending board check.
+  1 <-> 3. Owner picked 1 on 2026-12-12; portrait verified on the board.
 - Portrait mapping mirrors the landscape rule: long side (1152) -> panel
   long side (800) on both axes, each 720 px line scales to 500 logical
   px, centred on the 480 px wide logical display (the -10 offset crops
@@ -133,28 +125,13 @@ Pi setup. The user-facing picture is in `README.md` next to this.
   core 3.3.12), so a router reboot needs no restart of the frame - watch
   for `[WIFI] connected -> connection lost` and the way back.
 - `fetchCollage()` logs around every GET (`GET <url>`, `code=`,
-  `gespeichert:`). A fetch once hung in complete silence and the log
+  `saved:`). A fetch once hung in complete silence and the log
   could not show where; keep those lines when refactoring.
 - The ESP32-S3 is 2.4 GHz only: it must join the router's 2.4 GHz
   band, not its 5 GHz SSID.
 - The Pi is found by name (`FRAME_HOST`), so the router's lease is
   important: swapping the Pi board changes the MAC and silently
   breaks it. The fix lives in the README's install steps.
-
-## The Pi side
-
-- fugleramme stays read-only towards BirdNET-Go: the API on `/api/v2`
-  is the interface, never its database (`.agents/detector.md`).
-  Anything that edits detections belongs to BirdNET-Go, and the
-  deletion recipe in `README.md` is how its own API does it.
-- Every write to BirdNET-Go - PATCH and DELETE alike - needs its CSRF
-  token, even with no password set: GET any endpoint once with a curl
-  cookie jar, then send the `csrf` cookie back with an
-  `X-CSRF-Token` header carrying the same value. Without it the
-  answer is a 403 with an empty body, not a 401.
-- The Pi runs web-only: no Inky attached, the kiosk takes its shape
-  from the Aspect/Resolution admin settings. Do not "fix" anything
-  that assumes a panel.
 - Credentials never belong in a commit: the real WiFi password lives
   only on the SD card's `config.ini`; the copy in `sd-card/config.ini`
   here is a placeholder.
