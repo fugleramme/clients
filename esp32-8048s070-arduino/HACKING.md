@@ -27,6 +27,23 @@ Pi setup. The user-facing picture is in `README.md` next to this.
   RTS reset does not restart it. Pulse DTR/RTS with pyserial or
   power-cycle. A fresh sketch that never shows up in the serial log:
   suspect a stale `~/.cache/arduino/sketches/` build first.
+- **Opening the serial port can hold the board in reset.** The CH340's
+  DTR/RTS lines feed the auto-reset circuit, and *opening* the port
+  (pyserial, `arduino-cli monitor`, any terminal) asserts them. Clear
+  DTR but leave RTS asserted, and the ESP32 sits in reset the whole
+  time the port stays open: black screen, zero output, not even the
+  `ESP-ROM` banner - which looks exactly like a firmware hang or a
+  dead board. Always `ser.setDTR(False)` **and** `ser.setRTS(False)`
+  right after opening; to reset on purpose, pulse `setRTS(True)`,
+  ~100 ms, `setRTS(False)`. Diagnostic signature: the board goes dark
+  and silent *the moment the port opens* = the port holds it in reset,
+  not a crash. (2026-12-15: three "hang" reports during a hardware
+  test session were all this, including two that survived a power
+  cycle and one that looked like a screenshot-button bug.)
+- Rapid open/close cycles of the port can also knock the CH340 off the
+  USB bus; if the device node vanishes on its own, suspect cable or
+  port power (VBUS feeds the CH340 independently of the ESP32's state)
+  before blaming the sketch.
 
 ## PNGdec, two things that will bite
 
