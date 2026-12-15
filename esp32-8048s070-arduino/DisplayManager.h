@@ -138,7 +138,6 @@ private:
                        VSYNC_PULSE_WIDTH=13, VSYNC_BACK_PORCH=10;
   static constexpr int PCLK_ACTIVE_NEG=0;
   static constexpr int PCLK_FREQUENCY=16000000;
-  //static constexpr int BOUNCE_BUFFER_SIZE_PX=4000;
   static constexpr int BOUNCE_BUFFER_SIZE_PX=16000;
 
   static constexpr int PIN_SD_CS=10, PIN_SD_MOSI=11,

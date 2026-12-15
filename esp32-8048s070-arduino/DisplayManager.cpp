@@ -37,8 +37,7 @@ bool DisplayManager::begin()
 {
   Serial.println("Initializing display ...");
   pinMode(PIN_TFT_BL, OUTPUT);
-  //ledcAttach(PIN_TFT_BL, 5000, 8);   // 5 kHz, 8 Bit
-  backlight(0);                                        
+  backlight(0);
 
   if (_display == nullptr || !_display->begin()) return false;
   _display->fillScreen(0x0000);
@@ -62,9 +61,7 @@ void  DisplayManager::backlight(int on){
      digitalWrite(PIN_TFT_BL,HIGH);   
   else   
      digitalWrite(PIN_TFT_BL,LOW);
-
-  //ledcWrite(PIN_TFT_BL, on);         // 0...255  
-  } 
+  }
 
 
 void DisplayManager::clear(uint16_t c){ _display->fillScreen(c); }
