@@ -9,9 +9,11 @@ ESP32-8048S070C. No Inky panel, no MQTT, no middleman: the ESP32
 pulls the page over HTTP.
 
 Tested on an ESP32-8048S070 V1.3 with core `esp32:esp32@3.3.12`,
-`GFX Library for Arduino@1.7.0` and `PNGdec@1.1.6` (the one-line
-buffer patch from `HACKING.md`), against a Raspberry Pi 4 running
-BirdNET-Go and fugleramme.
+`GFX Library for Arduino@1.7.0` and `PNGdec@1.1.6`, against a
+Raspberry Pi 4 running BirdNET-Go and fugleramme. Builds pass
+`-DPNG_MAX_BUFFERED_PIXELS=9218` as a compiler flag - the stock PNGdec
+buffer is too small for the 1152 px wide page (see the commands below
+and `HACKING.md`).
 
 `HACKING.md` in this folder is the build and maintenance notes
 for whoever changes it.
@@ -95,12 +97,11 @@ for whoever changes it.
      the current picture to `/collage_NNNN.png` on the card, keeps
      the latest 50 and warns briefly when one is removed.
 2. Workstation tooling: `arduino-cli`, core `esp32:esp32`, libraries
-   `GFX Library for Arduino` and `PNGdec`. The PNGdec buffer needs
-   the one-line patch described in `HACKING.md`.
+   `GFX Library for Arduino` and `PNGdec`.
 3. Build and flash (the board shows up as `/dev/ttyUSB0`):
 
    ```bash
-   arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=default" esp32-8048s070-arduino
+   arduino-cli compile --build-property "compiler.cpp.extra_flags=-DPNG_MAX_BUFFERED_PIXELS=9218" --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=default" esp32-8048s070-arduino
    arduino-cli upload  -p /dev/ttyUSB0 --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=default" esp32-8048s070-arduino
    arduino-cli monitor -p /dev/ttyUSB0 -c 115200
    ```

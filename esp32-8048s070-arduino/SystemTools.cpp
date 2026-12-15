@@ -17,7 +17,7 @@ bool SystemTools::preCheck() const
   printResult("PSRAM",ps);
   constexpr size_t req=((1152*4+1)*2);
   bool pb=PNG_MAX_BUFFERED_PIXELS>=req;
-  if(!pb){ Serial.println("change in PNGdec/src/PNGdec.h:"); Serial.printf("#define PNG_MAX_BUFFERED_PIXELS %u\n",(unsigned)req); }
+  if(!pb){ Serial.println("build with -DPNG_MAX_BUFFERED_PIXELS=9218 (compiler.cpp.extra_flags):"); Serial.printf("see README.md / HACKING.md, need at least %u\n",(unsigned)req); }
   printResult("PNGdec Buffer",pb);
   return ps&&pb;
 }

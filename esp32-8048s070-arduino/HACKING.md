@@ -28,14 +28,16 @@ Pi setup. The user-facing picture is in `README.md` next to this.
   power-cycle. A fresh sketch that never shows up in the serial log:
   suspect a stale `~/.cache/arduino/sketches/` build first.
 
-## PNGdec, three things that will bite
+## PNGdec, two things that will bite
 
-- **The buffer patch is mandatory.** In
-  `~/Arduino/libraries/PNGdec/src/PNGdec.h`,
-  `PNG_MAX_BUFFERED_PIXELS` must cover the 1152 px wide page:
-  `((1152*4 + 1)*2)`. A fresh library install ships 320 and wide PNGs
-  then fail with error 2. `SystemTools::preCheck` prints the required
-  value when it is wrong.
+- **The buffer flag is mandatory.** The stock `PNG_MAX_BUFFERED_PIXELS`
+  ships at 320 and the 1152 px wide page then fails with error 2. Pass
+  `-DPNG_MAX_BUFFERED_PIXELS=9218` (= `((1152*4 + 1)*2)`) as a compiler
+  flag on every build - `--build-property
+  "compiler.cpp.extra_flags=-DPNG_MAX_BUFFERED_PIXELS=9218"` for
+  arduino-cli (the README commands and the CI workflow do this).
+  `SystemTools::preCheck` prints the required value when it is wrong.
+  Never patch the installed library copy instead.
 - **`getLineAsRGB565` must get `0x0FFFFFFF` as the background
   parameter.** `0xFFFFFFFF` makes PNGdec 1.1.6 crash (Guru Meditation)
   on certain RGBA PNGs. The comment in `drawPngLine` records it.
