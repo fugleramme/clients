@@ -108,7 +108,8 @@ void setup()
 
   if (config.wifiPASS == "DefaultPassword")
      {
-     Display.drawText(0 , dy*3,"passwort missing - STOP WORKING !!!",TFT_RED);
+     Display.backlight(100);   // the halt message must be readable
+     Display.drawText(0 , dy*3,"password missing - STOP WORKING !!!",TFT_RED);
      delay(5000);
      while(1);
      }
