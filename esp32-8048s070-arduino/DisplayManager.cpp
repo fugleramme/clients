@@ -171,6 +171,18 @@ bool DisplayManager::openAndDecodePNG(const char *filename,
    */
   _pngImgW = _png.getWidth();
   _pngImgH = _png.getHeight();
+
+  // Line-buffer guard: a line wider than _pngLineBuffer would overflow
+  // it during decoding. Reject such images instead of drawing them.
+  constexpr int maxLineW = sizeof(_pngLineBuffer) / sizeof(_pngLineBuffer[0]);
+  if (_pngImgW > maxLineW)
+  {
+    Serial.printf("PNG too wide: %d px > line buffer %d px - %s not drawn\n",
+                  _pngImgW, maxLineW, filename);
+    _png.close();
+    return false;
+  }
+
   if (_pngImgH > _pngImgW)
   {
     _display->setRotation(PORTRAIT_ROTATION);
