@@ -28,7 +28,7 @@ unsigned long lastFetch = 0;
 
 //---------------------------------
 
-ImageButton SreenshotButton(
+ImageButton ScreenshotButton(
   700,                         // X
   50,                          // Y
   70,                          // touch width
@@ -93,7 +93,7 @@ void setup()
     Display.backlight(100);
   }
 
-  SreenshotButton.draw();
+  ScreenshotButton.draw();
 
   dy = 22;
   Display.drawText(0 , dy, __DATE__, TFT_GREEN);
@@ -405,13 +405,13 @@ void loop()
     // page. The hit rect is larger than this (touch margin, see ctor).
     int bx = (Display.rotation() == 0) ? 700 : 50;
     int by = (Display.rotation() == 0) ? 50  : 29;
-    SreenshotButton.setPos(bx, by);
+    ScreenshotButton.setPos(bx, by);
 
-    if (SreenshotButton.contains(x, y))
+    if (ScreenshotButton.contains(x, y))
     {
       // show the pressed icon, save, then put the picture back
       Display.readPixels(bx, by, 70, 70, buttonBg);
-      SreenshotButton.draw();
+      ScreenshotButton.draw();
       saveNumberedCollage();
       Display.drawPixels(bx, by, 70, 70, buttonBg);
     }
