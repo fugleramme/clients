@@ -1,0 +1,60 @@
+name: Compile esp32-8048s070-arduino
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'esp32-8048s070-arduino/**'
+      - '.github/workflows/compile-esp32-8048s070-arduino.yml'
+  pull_request:
+    paths:
+      - 'esp32-8048s070-arduino/**'
+      - '.github/workflows/compile-esp32-8048s070-arduino.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    # Pinned until compile-sketches supports 26.04: https://github.com/arduino/compile-sketches/issues/598
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Cache Arduino Directories
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/.cache/arduino
+          key: ${{ runner.os }}-esp32-8048s070-${{ hashFiles('esp32-8048s070-arduino/sketch.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-esp32-8048s070-
+
+      # Versions match sketch.yaml. The stock PNGdec buffer is too small
+      # for the 1152 px wide page, so it is passed as a compiler flag -
+      # sketch.yaml has no field for extra flags (see its notes).
+      - name: Compile Sketch
+        uses: arduino/compile-sketches@v1
+        with:
+          fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=default
+          sketch-paths: ./esp32-8048s070-arduino
+          platforms: |
+            - name: esp32:esp32
+              version: 3.3.12
+              source-url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          libraries: |
+            - name: GFX Library for Arduino
+              version: 1.7.0
+            - name: PNGdec
+              version: 1.1.6
+          cli-compile-flags: |
+            - "--build-property"
+            - "compiler.cpp.extra_flags=-DPNG_MAX_BUFFERED_PIXELS=9218"
+            - --output-dir=${{ github.workspace }}/esp32-8048s070-arduino/build_output
+
+      - name: Upload Compiled Binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32-8048s070-arduino
+          path: esp32-8048s070-arduino/build_output/*.bin
+          if-no-files-found: error

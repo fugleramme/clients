@@ -97,7 +97,10 @@ for whoever changes it.
      the current picture to `/collage_NNNN.png` on the card, keeps
      the latest 50 and warns briefly when one is removed.
 2. Workstation tooling: `arduino-cli`, core `esp32:esp32`, libraries
-   `GFX Library for Arduino` and `PNGdec`.
+   `GFX Library for Arduino` and `PNGdec`. `sketch.yaml` in the sketch
+   folder pins the verified versions and FQBN (arduino-cli picks it up
+   automatically); the compile command below adds the one flag it
+   cannot express (see its `notes`).
 3. Build and flash (the board shows up as `/dev/ttyUSB0`):
 
    ```bash
