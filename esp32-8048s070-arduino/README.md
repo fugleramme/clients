@@ -11,7 +11,10 @@ the admin page - is documented upstream:
 [arnegiacomo.dev/fugleramme](https://arnegiacomo.dev/fugleramme/) and
 [github.com/arnegiacomo/fugleramme](https://github.com/arnegiacomo/fugleramme).
 
-![The ESP32-8048S070 frame showing a collage in landscape](/assets/esp32-8048s070-landscape.jpg)
+<img src="./images/esp32-8048s070-landscape.jpg" alt="The ESP32-8048S070 frame showing a collage in landscape" width="600">
+
+*More pictures of the build (portrait orientation, board without its
+frame): [`images/`](./images).*
 
 Tested on an ESP32-8048S070 V1.3 with core `esp32:esp32@3.3.12`,
 `GFX Library for Arduino@1.7.0` and `PNGdec@1.1.6`, against a
