@@ -22,7 +22,7 @@ Raspberry Pi 4 running BirdNET-Go and fugleramme. Landscape and
 portrait (software-rotated) orientation are both verified on the
 board. Builds pass `-DPNG_MAX_BUFFERED_PIXELS=9218` as a compiler
 flag - the stock PNGdec buffer is too small for the 1152 px wide page
-(see the commands below and `HACKING.md`).
+(see the commands below).
 
 `HACKING.md` in this folder is the build and maintenance notes
 for whoever changes it.
@@ -46,6 +46,12 @@ for whoever changes it.
   cut is always a fresh page.
 
 ## Installing the ESP32
+
+On Fugleramme's admin page, under "Web view", set "Aspect" to 16:10
+and "Resolution" to 720p - the 1152x720 page this display is built
+for. If the server has an e-ink panel, turn off "Lock to panel"
+first. A page wider than 1200 px is not drawn: the display keeps
+what it shows and the serial monitor says `could not display PNG`.
 
 1. SD card, FAT32 - copy the files from `sd-card/` here in this repo:
    - `config.ini`, filled in with your `WIFI_SSID`, `WIFI_PASS`,

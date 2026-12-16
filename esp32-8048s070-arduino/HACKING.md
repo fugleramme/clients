@@ -131,7 +131,7 @@ user-facing picture is in `README.md` next to this.
   band, not its 5 GHz SSID.
 - The Pi is found by name (`FRAME_HOST`), so the router's lease is
   important: swapping the Pi board changes the MAC and silently
-  breaks it. The fix lives in the README's install steps.
+  breaks it. Re-point the lease in the router.
 - Credentials never belong in a commit: the real WiFi password lives
   only on the SD card's `config.ini`; the copy in `sd-card/config.ini`
   here is a placeholder.

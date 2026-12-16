@@ -10,7 +10,7 @@ profiles:
       sketch.yaml has no field for extra compiler flags, so the PNGdec
       buffer size rides on the CLI: add
       --build-property "compiler.cpp.extra_flags=-DPNG_MAX_BUFFERED_PIXELS=9218"
-      (= ((1152*4 + 1)*2), the 1152 px wide page; see HACKING.md).
+      (= ((1152*4 + 1)*2), the 1152 px wide page).
     libraries:
       - GFX Library for Arduino (1.7.0)
       - PNGdec (1.1.6)

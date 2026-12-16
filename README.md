@@ -14,4 +14,4 @@ Want an all-in-one build or want no custom hardware? Use a [Pi with an Inky Impr
 
 Got Fugleramme running on a device that isn't listed? Add your program and share it with the community - see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Every program uses the endpoints in [Fugleramme's docs](https://arnegiacomo.dev/fugleramme/screens/#on-an-external-e-ink-panel). If somethings missing or wrong, open an issue [there](https://github.com/arnegiacomo/fugleramme/issues).
+Every program uses the endpoints in Fugleramme's docs, for an [e-ink panel](https://arnegiacomo.dev/fugleramme/screens/#on-an-external-e-ink-panel) or a [colour screen](https://arnegiacomo.dev/fugleramme/screens/#on-an-external-colour-screen). If somethings missing or wrong, open an issue [there](https://github.com/arnegiacomo/fugleramme/issues).
