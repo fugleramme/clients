@@ -1,0 +1,50 @@
+name: Compile esp32-8048s070-arduino
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'esp32-8048s070-arduino/**'
+      - '.github/workflows/compile-esp32-8048s070-arduino.yml'
+  pull_request:
+    paths:
+      - 'esp32-8048s070-arduino/**'
+      - '.github/workflows/compile-esp32-8048s070-arduino.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: esp32-8048s070-arduino
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up arduino-cli
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Cache Arduino Directories
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino
+          key: ${{ runner.os }}-esp32-8048s070-${{ hashFiles('esp32-8048s070-arduino/sketch.yaml') }}
+
+      # sketch.yaml pins the board, ESP32 core and library versions, and
+      # arduino-cli installs them on first use. It has no field for compiler
+      # flags, so the PNGdec buffer for the 1152 px wide page is set here.
+      - name: Compile
+        run: >-
+          arduino-cli compile --profile default
+          --build-property "compiler.cpp.extra_flags=-DPNG_MAX_BUFFERED_PIXELS=9218"
+          --output-dir build_output
+
+      - name: Upload Compiled Binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32-8048s070-arduino
+          path: esp32-8048s070-arduino/build_output/*.bin
+          if-no-files-found: error
