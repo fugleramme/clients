@@ -254,15 +254,11 @@ bool getFrame(String oldEtag, float battery, uint8_t &poll) {
   // after the first one in portrait (90/270), with "wrong size".
   uint8_t currentRotation = epaper.getRotation();
   epaper.setRotation(board == EE02 ? 1 : 0);
-  int width = epaper.width();
-  int height = epaper.height();
+  // 13.3 header swaps its width/height. Swap the values measured above: reading
+  // epaper.width()/height() again after restoring the rotation undid the fix.
+  int width = board == EE02 ? epaper.height() : epaper.width();
+  int height = board == EE02 ? epaper.width() : epaper.height();
   epaper.setRotation(currentRotation);
-
-  // 13.3 header swaps its width/height
-  if(board == EE02) {
-    width = epaper.height();
-    height = epaper.width();
-  }
 
   if(readFully(sock, (uint8_t*)&header, sizeof(Header))) {
     if(memcmp(header.magic, magic, 4) == 0 && header.version == 1 && header.encoding == 1) {
@@ -292,7 +288,7 @@ bool getFrame(String oldEtag, float battery, uint8_t &poll) {
 
         free(pixels);  // free(NULL) is harmless
       } else {
-        refresh = displayError(String("The frame server sent an image of the wrong size. Please set the panel size to ") + epaper.width() + " x " + epaper.height() + " on the admin page's \"Frame\" tab.");
+        refresh = displayError(String("The frame server sent an image of the wrong size. Please set the panel size to ") + width + " x " + height + " on the admin page's \"Frame\" tab.");
       }
     } else {
       DEBUG_PRINTLN("Magic doesn't match.");
