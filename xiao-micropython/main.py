@@ -8,7 +8,8 @@ frame page on the glass (or none if a notice replaced it); an unchanged page
 costs a 304 and nothing else. A new one is downloaded whole, checked, and only
 then sent to the panel. The frame may be served over HTTPS, which the port
 picks. Then it sleeps for the poll the page's header carries, which is the
-admin's "Panel refresh", never below MIN_SLEEP_MINUTES.
+admin's "Panel refresh", never below MIN_SLEEP_MINUTES (or until
+DAILY_UPDATE_TIME each day when configured in config.py).
 
 Every page request carries the panel's health as query parameters: battery
 voltage, a CRC32 of its program, wake counters and how the previous wake and
@@ -80,8 +81,13 @@ FIRMWARE = getattr(config, "FIRMWARE", None)
 OTA_ENABLED = isinstance(FIRMWARE, str)
 MIN_SLEEP_MINUTES = config.MIN_SLEEP_MINUTES
 NOTICE_AFTER = config.NOTICE_AFTER
-# OTA replaces main.py but not config.py, so an older config.py may lack it.
+# OTA replaces main.py but not config.py, so an older config.py may lack these.
 LOW_BATTERY = getattr(config, "LOW_BATTERY", 3.6)
+DAILY_UPDATE_TIME = getattr(config, "DAILY_UPDATE_TIME", None)
+UTC_OFFSET_HOURS = getattr(config, "UTC_OFFSET_HOURS", 0)
+DST_RULE = getattr(config, "DST_RULE", None)
+NTP_HOST = getattr(config, "NTP_HOST", "pool.ntp.org")
+MIN_VALID_YEAR = 2025
 WIDTH = config.WIDTH
 HEIGHT = config.HEIGHT
 
@@ -514,9 +520,91 @@ def fetch(etag: str, query: str):
         sock.close()
 
 
+def clock_valid() -> bool:
+    """True when the RTC looks synced rather than stuck at the 2000 epoch."""
+    return time.gmtime()[0] >= MIN_VALID_YEAR
+
+
+def sync_time() -> None:
+    """Sync the RTC via NTP while Wi-Fi is up. Never raises: if NTP fails,
+    keep whatever clock is already in the RTC."""
+    try:
+        import ntptime
+
+        ntptime.host = NTP_HOST
+        if hasattr(ntptime, "timeout"):
+            ntptime.timeout = 5
+        feed_watchdog()
+        ntptime.settime()
+        year, month, day, hour, minute, second, _, _ = time.gmtime()
+        print(f"time: synced {year:04d}-{month:02d}-{day:02d} {hour:02d}:{minute:02d}:{second:02d} UTC")
+    except Exception as error:
+        print("time: NTP sync failed:", error)
+
+
+def _nth_sunday(year: int, month: int, n: int) -> int:
+    """Day of month (1-31) for the n-th Sunday of (year, month)."""
+    # weekday: 0=Monday .. 6=Sunday
+    first_wday = time.gmtime(time.mktime((year, month, 1, 0, 0, 0, 0, 0)))[6]
+    return 1 + (6 - first_wday) % 7 + (n - 1) * 7
+
+
+def _is_us_dst(utc_ts: int, std_offset_s: int) -> bool:
+    """True when US Daylight Saving Time applies at utc_ts (UTC epoch seconds):
+    2nd Sunday in March at 02:00 standard time until 1st Sunday in November at
+    02:00 daylight time (01:00 standard time)."""
+    year = time.gmtime(utc_ts)[0]
+    start_day = _nth_sunday(year, 3, 2)
+    end_day = _nth_sunday(year, 11, 1)
+    start_utc = time.mktime((year, 3, start_day, 2, 0, 0, 0, 0)) - std_offset_s
+    end_utc = time.mktime((year, 11, end_day, 1, 0, 0, 0, 0)) - std_offset_s
+    return start_utc <= utc_ts < end_utc
+
+
+def utc_offset_seconds(utc_ts: int) -> int:
+    """Local offset from UTC in seconds at utc_ts, applying DST_RULE if set."""
+    std_offset_s = int(UTC_OFFSET_HOURS * 3600)
+    if DST_RULE == "US" and _is_us_dst(utc_ts, std_offset_s):
+        return std_offset_s + 3600
+    return std_offset_s
+
+
+def seconds_until_daily(target_hour: int, target_minute: int) -> int:
+    """Seconds from now until the next occurrence of target_hour:target_minute
+    in local time (applying UTC_OFFSET_HOURS and DST_RULE), skipping a slot
+    closer than MIN_SLEEP_MINUTES so early RTC drift cannot cause a second wake."""
+    now_utc = int(time.time())
+    std_offset_s = int(UTC_OFFSET_HOURS * 3600)
+    now_local = time.gmtime(now_utc + utc_offset_seconds(now_utc))
+    base_date_utc = time.mktime((now_local[0], now_local[1], now_local[2], 0, 0, 0, 0, 0))
+    target_s = target_hour * 3600 + target_minute * 60
+    min_wait_s = MIN_SLEEP_MINUTES * 60
+    for day_offset in (0, 1, 2):
+        utc_std = base_date_utc + day_offset * 86_400 + target_s - std_offset_s
+        utc_dst = utc_std - 3600
+        candidate = utc_dst if DST_RULE == "US" and _is_us_dst(utc_dst, std_offset_s) else utc_std
+        wait_s = candidate - now_utc
+        if wait_s >= min_wait_s:
+            return wait_s
+    return 86_400
+
+
+def next_sleep_seconds(state: dict, retry: bool = False) -> int:
+    """Seconds to sleep: until DAILY_UPDATE_TIME when configured and the clock
+    is valid (unless a transient failure should retry sooner), otherwise the
+    frame's poll interval."""
+    if DAILY_UPDATE_TIME is not None:
+        if not retry and clock_valid():
+            return seconds_until_daily(*DAILY_UPDATE_TIME)
+        return MIN_SLEEP_MINUTES * 60
+    return max(state["poll"], MIN_SLEEP_MINUTES) * 60
+
+
 def download(etag: str, query: str, refresh: bool = False):
     try:
         connect()
+        if DAILY_UPDATE_TIME is not None:
+            sync_time()
         # A forced refresh asks for the body even when our ETag still matches.
         return fetch("" if refresh else etag, query)
     except Problem:
@@ -879,7 +967,7 @@ def load(rtc) -> dict:
 
 
 def main(wake: str) -> int:
-    """One wake: fetch, draw when the page moved, and return the minutes to sleep."""
+    """One wake: fetch, draw when the page moved, and return the seconds to sleep."""
     refresh = wake == "refresh"
     # Button 2 asks for an immediate update check; button 1 only repaints.
     asked = wake == "update"
@@ -923,10 +1011,12 @@ def main(wake: str) -> int:
     # page is still requested, so the log follows the cell as it drains, but
     # never drawn, so the saved ETag spares the body.
     etag = state["etag"] if low or not state["shown"] else ""
+    retry = False
     try:
         page, poll = download(etag, status(volts, state), refresh)
     except Problem as problem:
         failures = state["failures"] + 1
+        retry = not problem.lasting and failures < NOTICE_AFTER
         message = str(problem)
         print("fugleramme:", message)
         # Below LOW_BATTERY the request to charge stays on the glass instead.
@@ -956,6 +1046,10 @@ def main(wake: str) -> int:
         except OSError:
             pass
         state = dict(state, failures=0)
+    # If NTP synced the clock after charged_at was recorded at the 2000 epoch,
+    # rebase charged_at so the low-battery notice doesn't report ~9000 days.
+    if clock_valid() and time.gmtime(state["charged_at"])[0] < MIN_VALID_YEAR:
+        state = dict(state, charged_at=time.time())
     if low and not asked_to_charge:
         # Drawn after the request, so the voltage is logged even if this fails.
         days = (time.time() - state["charged_at"]) // 86_400
@@ -967,7 +1061,7 @@ def main(wake: str) -> int:
         show(notice(message))
         state = dict(state, shown=message, wakes_since_redraw=0)
     rtc.memory(json.dumps(state).encode())
-    return max(state["poll"], MIN_SLEEP_MINUTES)
+    return next_sleep_seconds(state, retry=retry)
 
 
 # Immediate feedback on why the board woke, before anything slow happens:
@@ -978,10 +1072,10 @@ _wake = button_wake()
 blink({"refresh": (LONG,), "update": (LONG, LONG)}.get(_wake, (SHORT,)))
 
 try:
-    minutes = main(_wake)
+    seconds = main(_wake)
 except Exception as error:
     print("fugleramme:", error)
-    minutes = MIN_SLEEP_MINUTES
+    seconds = MIN_SLEEP_MINUTES * 60
 
 # Record this wake's work for the next wake to report.
 _rtc = machine.RTC()
@@ -997,12 +1091,13 @@ _rtc.memory(
     ).encode()
 )
 
-print("sleep:", minutes, "min")
+print(f"sleep: {seconds} s ({seconds / 60:.1f} min)")
 
-# The frame's poll decides the sleep; the minimum is the floor under it. Button
-# 1 forces a fresh page, button 2 asks for an update check at once when OTA is
-# on; EXT0 and EXT1 keep them distinguishable on the next wake. A board that
-# fails to arm the buttons must still sleep: awake, it drains the battery.
+# DAILY_UPDATE_TIME (if set) or the frame's poll decides the sleep; the minimum
+# is the floor under it. Button 1 forces a fresh page, button 2 asks for an
+# update check at once when OTA is on; EXT0 and EXT1 keep them distinguishable
+# on the next wake. A board that fails to arm the buttons must still sleep:
+# awake, it drains the battery.
 try:
     for pin in (BUTTON_REFRESH, BUTTON_NEXT):
         machine.Pin(pin, machine.Pin.IN, machine.Pin.PULL_UP)
@@ -1010,4 +1105,4 @@ try:
     esp32.wake_on_ext1((machine.Pin(BUTTON_NEXT),), 0)
 except Exception as error:
     print("fugleramme: button wake not armed:", error)
-machine.deepsleep(minutes * 60 * 1000)
+machine.deepsleep(seconds * 1000)
